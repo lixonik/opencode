@@ -347,4 +347,22 @@ describe("Formatter", () => {
       }),
     ),
   )
+
+  it.live("preserves dollar replacement sequences in formatted file paths", () =>
+    withFormatter(
+      {
+        dollar: {
+          command: append("'ok'"),
+          extensions: [".ts"],
+        },
+      },
+      (formatter, directory) =>
+        Effect.gen(function* () {
+          const file = path.join(directory, "weird$&$$$`$'name.ts")
+          yield* Effect.promise(() => fs.writeFile(file, "x"))
+          expect(yield* format(formatter, file)).toBe(true)
+          expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("xok")
+        }),
+    ),
+  )
 })

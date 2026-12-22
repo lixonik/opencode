@@ -135,6 +135,55 @@ describe("CommandPlugin.Plugin", () => {
     }),
   )
 
+  it.effect("preserves dollar replacement sequences in project directory paths", () =>
+    Effect.gen(function* () {
+      const command = yield* Command.Service
+      const dollarProject = AbsolutePath.make("/repo/$&$$$`$'")
+      const prompts: string[] = []
+      yield* CommandPlugin.Plugin.effect(
+        host({
+          command: {
+            list: () => Effect.die("unused command.list"),
+            transform: command.transform,
+            reload: command.reload,
+          },
+          session: {
+            prompt: (input) =>
+              Effect.sync(() => {
+                prompts.push(input.text)
+                return SessionInbox.User.make({
+                  id: SessionMessage.ID.make("msg_test"),
+                  sessionID: input.sessionID,
+                  time: { created: DateTime.makeUnsafe(0) },
+                  type: "user",
+                  payload: { text: input.text },
+                  delivery: input.delivery ?? "steer",
+                })
+              }),
+          },
+        }),
+      ).pipe(
+        Effect.provideService(
+          Location.Service,
+          Location.Service.of(location({ directory: dollarProject }, { projectDirectory: dollarProject })),
+        ),
+      )
+
+      yield* command.execute({
+        name: "init",
+        invocation: {
+          sessionID: Session.ID.make("ses_test"),
+          prompt: { text: "" },
+          delivery: "steer",
+        },
+      })
+
+      expect(prompts).toEqual([
+        PROMPT_INITIALIZE.replaceAll("${path}", () => dollarProject).replaceAll("$ARGUMENTS", ""),
+      ])
+    }),
+  )
+
   it.effect("sends an MCP prompt's embedded text and explains missing or rejected arguments (#55181, #52446)", () =>
     Effect.gen(function* () {
       const command = yield* Command.Service
